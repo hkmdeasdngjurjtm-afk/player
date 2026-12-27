@@ -93,7 +93,7 @@ function render(){
     if(editing){
       const c=document.createElement('input');c.type='checkbox';c.checked=sel.has(it);c.setAttribute('aria-label','選択');c.onchange=()=>c.checked?sel.add(it):sel.delete(it);li.prepend(c);
 b.onclick=()=>c.click();
-      const r=document.createElement('button');r.textContent='✎';r.setAttribute('aria-label','名前を付ける');r.onclick=()=>{const x=prompt('名前（空欄で非表示）',it.title||'');if(x===null)return;it.title=x.trim();save(it);if(it===cur)$('title').textContent=it.title;render()};li.append(r);
+      const r=document.createElement('button');r.textContent='✎';r.setAttribute('aria-label','名前を付ける');r.onclick=()=>{const x=document.createElement('input');x.value=it.title||'';x.placeholder='空欄で非表示';x.setAttribute('aria-label','名前');x.style.cssText='flex:1;min-width:0;background:#333;cursor:text';x.onchange=x.onblur=()=>{x.onchange=x.onblur=null;it.title=x.value.trim();save(it);if(it===cur)$('title').textContent=it.title;setTimeout(render)};x.onkeydown=k=>{if(k.key==='Enter'&&!k.isComposing)x.blur()};b.replaceWith(x);x.focus()};li.append(r);
       const g=document.createElement('button');g.className='grip';g.textContent='≡';g.setAttribute('aria-label','ドラッグで並べ替え');g.onpointerdown=e=>drag(e,li);li.append(g);li._it=it;
     }else b.onclick=()=>show(it);
     return li}));
@@ -112,13 +112,13 @@ function drag(e,li){
 function show(it){
   cur=it;const img=it.blob.type[0]==='i';
   $('title').textContent=it.title||'';$('pic').hidden=!img;v.hidden=img;say('');
-  if(img){v.pause();$('pic').src=it.url}else{v.src=it.url;v.playbackRate=v.defaultPlaybackRate=+$('speed').value;v.play().catch(()=>{})}
+  if(img){v.pause();v.removeAttribute('src');v.load();$('seek').value=0;$('now').textContent=$('left').textContent='0:00';$('pp').setAttribute('d','M7 4l13 8-13 8z');$('pic').src=it.url}else{v.src=it.url;v.playbackRate=v.defaultPlaybackRate=+$('speed').value;v.play().catch(()=>{})}
   if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:it.title||'小窓プレイヤー'});
   render();
 }
 function step(d){
   const a=shown();if(!a.length)return;
-  let i=a.indexOf(cur)+d;if(shuf&&a.length>1)do i=Math.random()*a.length|0;while(a[i]===cur);
+  const at=a.indexOf(cur);let i=at<0?(d>0?0:a.length-1):at+d;if(shuf&&a.length>1)do i=Math.random()*a.length|0;while(a[i]===cur);
   show(a[(i+a.length)%a.length]);
 }
 v.onloadedmetadata=()=>{if(cur&&isFinite(v.duration)&&!cur.dur){cur.dur=v.duration;save(cur);render()}};
@@ -129,7 +129,7 @@ v.ontimeupdate=()=>{
 v.onplay=v.onpause=()=>$('pp').setAttribute('d',v.paused?'M7 4l13 8-13 8z':'M6 4h4v16H6zM14 4h4v16h-4z');
 v.onended=()=>{if(rep===2)return v.play();const a=shown();if(rep===1||shuf||a.indexOf(cur)<a.length-1)step(1)};
 v.onerror=()=>say('再生できませんでした。削除して追加し直してください。');
-$('play').onclick=()=>{if(!cur||(cur.list!==list))return step(1);v.paused?v.play():v.pause()};
+$('play').onclick=()=>{if(!cur||(cur.list!==list))return step(1);if(cur.blob.type[0]!=='i')v.paused?v.play().catch(()=>{}):v.pause()};
 $('plall').onclick=v.onclick=()=>$('play').click();
 $('air').onclick=()=>v.webkitShowPlaybackTargetPicker?v.webkitShowPlaybackTargetPicker():say('この環境ではAirPlayを使えません。');
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
@@ -144,7 +144,7 @@ $('pip').onclick=async()=>{try{
 }catch(e){say('小窓を開けません。動画を再生してから押すか、Safariで開いて試してください。')}};
 $('full').onclick=()=>{try{v.webkitEnterFullscreen?v.webkitEnterFullscreen():v.requestFullscreen()}catch(e){say('先に再生してください。')}};
 $('find').onclick=()=>{$('q').hidden=!$('q').hidden;$('q').value='';render()};$('q').oninput=render;
-$('edit').onclick=()=>{editing=!editing;sel.clear();$('names').hidden=true;render()};
+$('edit').onclick=()=>{armed=null;say('');editing=!editing;sel.clear();$('names').hidden=true;render()};
 $('more').onclick=()=>$('names').hidden=!$('names').hidden;
 let gy=0;const up=on=>{const h=$('sheet');h.style.top=on?$('stage').getBoundingClientRect().bottom+'px':'';h.classList.toggle('up',on)};
 $('grab').onpointerdown=e=>{gy=e.clientY;$('grab').setPointerCapture(e.pointerId)};
@@ -154,8 +154,8 @@ const newName=()=>{const n=$('name').value.trim();if(!n||n==='__new'||lists.incl
 $('make').onclick=()=>{const n=newName();if(!n)return;lists.push(n);list=n;write('lists',lists);editing=false;render()};
 $('ren').onclick=()=>{const n=newName();if(!n)return;items.forEach(i=>{if(i.list===list){i.list=n;save(i)}});lists[lists.indexOf(list)]=n;list=n;write('lists',lists);render()};
 const erase=it=>{items=items.filter(x=>x!==it);db&&tx('readwrite',s=>s.delete(it.id)).catch(()=>say('削除を保存できませんでした。'));if(it===cur){cur=null;v.removeAttribute('src');v.load();$('pic').hidden=true;v.hidden=false;$('title').textContent=''}URL.revokeObjectURL(it.url)};
-let armed;
-const confirmTap=(b,fn)=>{if(armed===b){armed=null;fn()}else{armed=b;say('もう一度押すと削除します。')}};
+let armed,disarm;
+const confirmTap=(b,fn)=>{clearTimeout(disarm);if(armed===b){armed=null;fn()}else{armed=b;say('もう一度押すと削除します。');disarm=setTimeout(()=>{armed=null;say('')},4000)}};
 $('del').onclick=()=>confirmTap($('del'),()=>{sel.forEach(erase);sel.clear();say('');render()});
 $('drop').onclick=()=>confirmTap($('drop'),()=>{items.filter(i=>i.list===list).forEach(erase);lists=lists.filter(n=>n!==list);if(!lists.length)lists=['曲'];list=lists[0];write('lists',lists);editing=false;say('');render()});
 $('move').onclick=()=>{sel.forEach(i=>{i.list=$('dest').value;save(i)});sel.clear();render()};
