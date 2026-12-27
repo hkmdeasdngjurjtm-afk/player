@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>小窓プレイヤー</title>
 <meta name="claude:search" content="端末の動画・音声・画像をプレイリストで再生するプレイヤー。黒い画面で、上に映像、中央に操作ボタン、下にリスト。シャッフル、リピート、速度、スリープタイマー、ピクチャインピクチャ対応。Braveの再生リスト風。">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-title" content="小窓プレイヤー">
 <style>
 :root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -47,13 +47,14 @@ html,body{overflow:hidden;overscroll-behavior:none}body{height:100dvh}#list{over
 #info{margin-right:auto;display:flex;flex-direction:column;align-items:flex-start}#count{padding:0 8px}.full #info{margin:0 auto}
 #sheet #pl{appearance:none;-webkit-appearance:none;padding:4px 22px 0 8px;background:#1f1f1f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 6px center}
 #sheet.up{will-change:transform}#sheet.anim{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+*{touch-action:pan-x pan-y;-webkit-tap-highlight-color:transparent}select:focus,button:focus{outline:none}
 </style>
 </head>
 <body>
 <div class="row"><label class="btn">＋追加<input id="file" type="file" accept="video/*,audio/*,image/*" multiple hidden></label>
 <span class="row"><button id="pip" aria-label="ピクチャインピクチャ"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" fill="currentColor"/></svg></button></span></div>
 <div id="stage"><video id="v" playsinline autopictureinpicture></video><img id="pic" alt="" hidden></div>
-<div class="row head"><div id="title">「＋追加」から選んでください</div></div>
+<div class="row head"><div id="title"></div></div>
 <div class="row"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="再生位置"></div>
 <div class="row time"><span id="now">0:00</span><span id="left">0:00</span></div>
 <div class="row ctl">
@@ -72,6 +73,9 @@ html,body{overflow:hidden;overscroll-behavior:none}body{height:100dvh}#list{over
 <div class="row" id="names" hidden><input id="name" placeholder="リスト名" aria-label="リスト名"><button id="make" class="pill">作成</button><button id="ren" class="pill">改名</button><button id="drop" class="pill">リスト削除</button></div>
 <ul id="list"></ul></div>
 <script>
+// 拡大を止める（iOSはviewport指定だけでは止まらない）
+for(const n of['gesturestart','gesturechange','dblclick'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
 const $=id=>document.getElementById(id),v=$('v'),say=t=>$('msg').textContent=t;
 let items=[],lists=['曲'],list='曲',cur=null,editing=false,sel=new Set,shuf=false,played=new Set,rep=0,db,sleeper;
 navigator.storage?.persist?.().catch(()=>{});
