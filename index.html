@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>小窓プレイヤー</title>
+<meta name="claude:search" content="端末の動画・音声・画像をプレイリストで再生するプレイヤー。黒い画面で、上に映像、中央に操作ボタン、下にリスト。シャッフル、リピート、速度、スリープタイマー、ピクチャインピクチャ対応。Braveの再生リスト風。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="小窓プレイヤー">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html,body{height:100%}[hidden]{display:none!important}
+body{margin:0;background:#161616;color:#fff;font:15px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;max-width:640px;margin:auto}
+button,select,input,.btn{font:inherit;color:#fff;background:none;border:0;padding:8px;cursor:pointer}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.row{display:flex;align-items:center;justify-content:space-between;padding:2px 12px;gap:8px}
+#stage{background:#000;aspect-ratio:16/9;max-height:34%;width:100%;flex:none}
+#stage>*{width:100%;height:100%;object-fit:contain}
+#title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:10px 20px 0}
+#seek{width:100%;accent-color:#a9a6ff}
+.time{font-size:.75rem;color:#aaa;padding:0 20px}
+.on{color:#a9a6ff}
+#sheet{flex:1;min-height:0;display:flex;flex-direction:column;background:#1f1f1f;border-radius:16px 16px 0 0;margin-top:6px}
+#sheet select{font-weight:700;background:#1f1f1f}#count{font-size:.75rem;color:#aaa;padding:0 20px}
+#list{overflow-y:auto;flex:1;min-height:0;margin:0;padding:4px 10px;list-style:none}
+li{display:flex;align-items:center;gap:8px;padding:5px 0}
+li .open{flex:1;min-width:0;display:flex;gap:12px;align-items:center;text-align:left;padding:0}
+.th{width:84px;height:62px;border-radius:6px;background:#333 center/cover;flex:none}
+.open div:last-child{min-width:0;overflow-wrap:anywhere;font-size:.85rem}small{display:block;color:#999}
+li input{width:22px;height:22px;flex:none}
+#name{background:#333;border-radius:8px;flex:1;min-width:0;cursor:text}
+.pill{background:#333;border-radius:20px;padding:6px 14px}
+#msg{font-size:.8rem;color:#ffb4a8;padding:0 16px;margin:0}
+.row:has(#seek),.time,.row:has(#speed),#play,#shuf,#rep,#pip,#find{display:none!important}
+.row:has(#prev){justify-content:center;gap:60px}
+</style>
+</head>
+<body>
+<div class="row"><label class="btn">＋追加<input id="file" type="file" accept="video/*,audio/*,image/*" multiple hidden></label>
+<span class="row"><button id="pip" aria-label="ピクチャインピクチャ"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" fill="currentColor"/></svg></button><button id="find" aria-label="検索"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg></button></span></div>
+<input id="q" type="search" placeholder="名前で検索" aria-label="名前で検索" hidden style="background:#333">
+<div id="stage"><video id="v" controls playsinline autopictureinpicture></video><img id="pic" alt="" hidden></div>
+<div id="title">「＋追加」から選んでください</div>
+<div class="row"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="再生位置"></div>
+<div class="row time"><span id="now">0:00</span><span id="left">0:00</span></div>
+<div class="row">
+<button id="shuf" aria-label="シャッフル"><svg viewBox="0 0 24 24"><path d="M3 6h3c6 0 6 12 12 12h3M3 18h3c6 0 6-12 12-12h3M18 3l3 3-3 3M18 15l3 3-3 3"/></svg></button>
+<button id="prev" aria-label="前へ"><svg viewBox="0 0 24 24"><path d="M19 5L8 12l11 7zM5 5v14"/></svg></button>
+<button id="play" aria-label="再生・一時停止"><svg viewBox="0 0 24 24" style="width:44px;height:44px;fill:currentColor"><path id="pp" d="M7 4l13 8-13 8z"/></svg></button>
+<button id="next" aria-label="次へ"><svg viewBox="0 0 24 24"><path d="M5 5l11 7-11 7zM19 5v14"/></svg></button>
+<button id="rep" aria-label="リピート">リピート<small id="repl">オフ</small></button></div>
+<div class="row"><select id="speed" aria-label="速度"><option value=".5">0.5x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>
+<select id="sleep" aria-label="スリープタイマー"><option value="0">☾ オフ</option><option value="15">☾ 15分</option><option value="30">☾ 30分</option><option value="60">☾ 60分</option></select>
+<button id="full" aria-label="全画面"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+<p id="msg" role="status"></p>
+<div id="sheet">
+<div class="row"><select id="pl" aria-label="プレイリスト"></select><button id="edit" class="pill">編集する</button></div>
+<div id="count"></div>
+<div class="row" id="tools" hidden><button id="move" class="pill">移動</button><select id="dest" aria-label="移動先"></select><button id="del" class="pill">削除</button></div>
+<div class="row" id="names" hidden><input id="name" placeholder="リスト名" aria-label="リスト名"><button id="make" class="pill">作成</button><button id="ren" class="pill">改名</button><button id="drop" class="pill">リスト削除</button></div>
+<ul id="list"></ul></div>
+<script>
+const $=id=>document.getElementById(id),v=$('v'),say=t=>$('msg').textContent=t;
+let items=[],lists=['曲'],list='曲',cur=null,editing=false,sel=new Set,shuf=false,rep=0,db,sleeper;
+navigator.storage?.persist?.().catch(()=>{});
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const write=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch(e){}};
+lists=read('lists',['曲']);list=lists[0];
+const tx=(mode,fn)=>new Promise((ok,ng)=>{const t=db.transaction('m',mode),r=fn(t.objectStore('m'));t.oncomplete=()=>ok(r.result);t.onabort=t.onerror=()=>ng(t.error)});
+const save=it=>{const{url,...d}=it;db&&tx('readwrite',s=>s.put(d)).catch(()=>say('保存できませんでした。開いている間は使えます。'))};
+const fmt=s=>isFinite(s)?(s/60|0)+':'+String(s%60|0).padStart(2,'0'):'0:00';
+const shown=()=>items.filter(i=>i.list===list&&i.name.toLowerCase().includes($('q').value.toLowerCase()));
+function render(){
+  for(const s of[$('pl'),$('dest')]){s.replaceChildren(...lists.map(n=>new Option(n,n)));}
+  $('pl').add(new Option('＋ 作成・管理','__new'));$('pl').value=list;
+  const all=shown();$('count').textContent=all.length+'件のアイテム '+fmt(all.reduce((a,i)=>a+(i.dur||0),0));
+  $('tools').hidden=!editing;$('edit').textContent=editing?'完了':'編集する';if(!editing)$('names').hidden=true;
+  $('list').replaceChildren(...all.map((it,n)=>{
+    const li=document.createElement('li'),b=document.createElement('button'),th=document.createElement('div'),t=document.createElement('div'),s=document.createElement('small');
+    b.className='open';th.className='th';if(it.thumb||it.blob.type[0]==='i')th.style.backgroundImage=`url(${it.thumb||it.url})`;
+    t.textContent=it.name;if(it===cur)t.className='on';s.textContent=it.dur?fmt(it.dur):'';t.append(s);b.append(th,t);li.append(b);
+    if(editing){
+      const c=document.createElement('input');c.type='checkbox';c.checked=sel.has(it);c.setAttribute('aria-label','選択');c.onchange=()=>c.checked?sel.add(it):sel.delete(it);li.prepend(c);
+      const u=document.createElement('button');u.textContent='↑';u.setAttribute('aria-label','上へ');u.onclick=()=>{const p=all[n-1];if(!p)return;[p.order,it.order]=[it.order,p.order];items.sort((a,b)=>a.order-b.order);save(p);save(it);render()};li.append(u);
+      b.onclick=()=>c.click();
+    }else b.onclick=()=>show(it);
+    return li}));
+}
+function show(it){
+  cur=it;const img=it.blob.type[0]==='i';
+  $('title').textContent=it.name;$('pic').hidden=!img;v.hidden=img;say('');
+  if(img){v.pause();$('pic').src=it.url}else{v.src=it.url;v.playbackRate=v.defaultPlaybackRate=+$('speed').value;v.play().catch(()=>{})}
+  if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:it.name});
+  render();
+}
+function step(d){
+  const a=shown();if(!a.length)return;
+  let i=a.indexOf(cur)+d;if(shuf&&a.length>1)do i=Math.random()*a.length|0;while(a[i]===cur);
+  show(a[(i+a.length)%a.length]);
+}
+v.onloadedmetadata=()=>{if(cur&&isFinite(v.duration)&&!cur.dur){cur.dur=v.duration;save(cur);render()}};
+v.ontimeupdate=()=>{
+  const d=v.duration||0;$('seek').value=d?v.currentTime/d*1000:0;$('now').textContent=fmt(v.currentTime);$('left').textContent='-'+fmt(d-v.currentTime);
+  if(cur&&!cur.thumb&&v.currentTime>.5&&v.videoWidth){const c=document.createElement('canvas');c.width=168;c.height=124;const s=Math.max(168/v.videoWidth,124/v.videoHeight),w=v.videoWidth*s,h=v.videoHeight*s;c.getContext('2d').drawImage(v,(168-w)/2,(124-h)/2,w,h);cur.thumb=c.toDataURL('image/jpeg',.7);save(cur);render()}
+};
+v.onplay=v.onpause=()=>$('pp').setAttribute('d',v.paused?'M7 4l13 8-13 8z':'M6 4h4v16H6zM14 4h4v16h-4z');
+v.onended=()=>{if(rep===2)return v.play();const a=shown();if(rep===1||shuf||a.indexOf(cur)<a.length-1)step(1)};
+v.onerror=()=>say('再生できませんでした。削除して追加し直してください。');
+$('play').onclick=()=>{if(!cur||(cur.list!==list))return step(1);v.paused?v.play():v.pause()};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('seek').oninput=()=>{if(v.duration)v.currentTime=$('seek').value/1000*v.duration};
+$('shuf').onclick=()=>{shuf=!shuf;$('shuf').classList.toggle('on',shuf)};
+$('rep').onclick=()=>{rep=(rep+1)%3;$('repl').textContent=['オフ','全体','1件'][rep];$('rep').classList.toggle('on',rep>0)};
+$('speed').onchange=()=>v.playbackRate=v.defaultPlaybackRate=+$('speed').value;
+$('sleep').onchange=()=>{clearTimeout(sleeper);const m=+$('sleep').value;if(m)sleeper=setTimeout(()=>{v.pause();$('sleep').value=0},m*6e4)};
+$('pip').onclick=async()=>{try{
+  if(v.webkitSetPresentationMode)v.webkitSetPresentationMode('picture-in-picture');else await v.requestPictureInPicture();
+  setTimeout(()=>{if(v.webkitPresentationMode==='inline')say('ここでは小窓を開けません。全画面にするか、Safariで開いて試してください。')},800);
+}catch(e){say('小窓を開けません。動画を再生してから押すか、Safariで開いて試してください。')}};
+$('full').onclick=()=>{try{v.webkitEnterFullscreen?v.webkitEnterFullscreen():v.requestFullscreen()}catch(e){say('先に再生してください。')}};
+$('find').onclick=()=>{$('q').hidden=!$('q').hidden;$('q').value='';render()};$('q').oninput=render;
+$('edit').onclick=()=>{editing=!editing;sel.clear();$('names').hidden=!editing;render()};
+$('pl').onchange=()=>{if($('pl').value==='__new'){editing=true;$('names').hidden=false}else list=$('pl').value;sel.clear();render()};
+const newName=()=>{const n=$('name').value.trim();if(!n||n==='__new'||lists.includes(n)){say('別のリスト名を入力してください。');return}$('name').value='';return n};
+$('make').onclick=()=>{const n=newName();if(!n)return;lists.push(n);list=n;write('lists',lists);editing=false;render()};
+$('ren').onclick=()=>{const n=newName();if(!n)return;items.forEach(i=>{if(i.list===list){i.list=n;save(i)}});lists[lists.indexOf(list)]=n;list=n;write('lists',lists);render()};
+const erase=it=>{items=items.filter(x=>x!==it);db&&tx('readwrite',s=>s.delete(it.id)).catch(()=>say('削除を保存できませんでした。'));if(it===cur){cur=null;v.removeAttribute('src');v.load();$('pic').hidden=true;v.hidden=false;$('title').textContent=''}URL.revokeObjectURL(it.url)};
+let armed;
+const confirmTap=(b,fn)=>{if(armed===b){armed=null;fn()}else{armed=b;say('もう一度押すと削除します。')}};
+$('del').onclick=()=>confirmTap($('del'),()=>{sel.forEach(erase);sel.clear();say('');render()});
+$('drop').onclick=()=>confirmTap($('drop'),()=>{items.filter(i=>i.list===list).forEach(erase);lists=lists.filter(n=>n!==list);if(!lists.length)lists=['曲'];list=lists[0];write('lists',lists);editing=false;say('');render()});
+$('move').onclick=()=>{sel.forEach(i=>{i.list=$('dest').value;save(i)});sel.clear();render()};
+$('file').onchange=e=>{
+  let o=Math.max(0,...items.map(i=>i.order));
+  for(const f of e.target.files){const it={id:Date.now()+'-'+Math.random(),name:f.name,blob:f,order:++o,list,url:URL.createObjectURL(f)};items.push(it);save(it)}
+  e.target.value='';render();if(!cur&&shown().length)show(shown()[0]);
+};
+if('mediaSession'in navigator)for(const[a,d]of[['previoustrack',-1],['nexttrack',1]])try{navigator.mediaSession.setActionHandler(a,()=>step(d))}catch(e){}
+render();
+try{
+  const open=indexedDB.open('komado',1);
+  open.onupgradeneeded=()=>open.result.createObjectStore('m',{keyPath:'id'});
+  open.onsuccess=async()=>{db=open.result;try{
+    const all=await tx('readonly',s=>s.getAll()),added=items;
+    items=all.map(x=>({...x,list:x.list||lists[0],url:URL.createObjectURL(x.blob)})).sort((a,b)=>a.order-b.order).concat(added);added.forEach(save);
+    for(const i of items)if(!lists.includes(i.list))lists.push(i.list);render()}catch(e){say('保存したリストを読み込めませんでした。')}};
+  open.onerror=()=>say('保存が使えません。開いている間だけ使えます。');
+}catch(e){say('保存が使えません。開いている間だけ使えます。')}
+</script>
+</body>
+</html>
