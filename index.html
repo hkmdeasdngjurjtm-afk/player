@@ -46,7 +46,7 @@ html,body{overflow:hidden;overscroll-behavior:none}body{height:100dvh}#list{over
 #msg{position:fixed;left:0;right:0;bottom:70px;text-align:center;z-index:30;pointer-events:none}
 #info{margin-right:auto}#count{padding:0 8px}.full #info{margin:0 auto}
 #sheet #pl{appearance:none;-webkit-appearance:none;padding:4px 22px 0 8px;background:#1f1f1f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 6px center}
-#sheet.anim{transition:top .25s cubic-bezier(.2,.8,.2,1)}
+#sheet.up{will-change:transform}#sheet.anim{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 </style>
 </head>
 <body>
@@ -147,16 +147,17 @@ $('edit').onclick=()=>{reset();armed=null;say('');editing=!editing;sel.clear();$
 $('more').onclick=()=>$('names').hidden=!$('names').hidden;
 const sh=$('sheet');let base=0,isUp=false,d=null;
 const topUp=()=>$('stage').getBoundingClientRect().bottom;
-const lift=()=>{if(!sh.classList.contains('up')){base=sh.getBoundingClientRect().top;sh.style.top=base+'px';sh.classList.add('up')}};
-const reset=()=>{isUp=false;d=null;sh.classList.remove('up','anim');sh.style.top=''};
-const snap=on=>{lift();sh.offsetHeight;sh.classList.add('anim');isUp=on;sh.style.top=(on?topUp():base)+'px';
-  setTimeout(()=>{if(!isUp&&!d){sh.classList.remove('up','anim');sh.style.top=''}},260)};
+const move=y=>sh.style.transform=`translate3d(0,${y-topUp()}px,0)`;
+const lift=()=>{if(!sh.classList.contains('up')){base=sh.getBoundingClientRect().top;sh.style.top=topUp()+'px';sh.classList.add('up');move(base)}};
+const reset=()=>{isUp=false;d=null;sh.classList.remove('up','anim');sh.style.top=sh.style.transform=''};
+const snap=on=>{lift();sh.offsetHeight;sh.classList.add('anim');isUp=on;move(on?topUp():base);
+  setTimeout(()=>{if(!isUp&&!d){sh.classList.remove('up','anim');sh.style.top=sh.style.transform=''}},320)};
 sh.addEventListener('touchstart',e=>{if(editing||e.touches.length>1)return;const y=e.touches[0].clientY;d={y,last:y,t:e.timeStamp,v:0,on:false}},{passive:true});
-sh.addEventListener('touchmove',e=>{if(!d)return;const y=e.touches[0].clientY,dy=y-d.y;
+sh.addEventListener('touchmove',e=>{if(!d)return;const y=e.touches[0].clientY;let dy=y-d.y;
   if(!d.on){if(Math.abs(dy)<6)return;if(isUp&&(dy<0||$('list').scrollTop>0)&&!e.target.closest('#grab,#info,.row')){d=null;return}
-    if(!isUp&&dy>0){d=null;return}lift();sh.classList.remove('anim');d.from=sh.getBoundingClientRect().top;d.on=true}
+    if(!isUp&&dy>0){d=null;return}lift();sh.classList.remove('anim');d.from=sh.getBoundingClientRect().top;move(d.from);d.y=y;d.on=true;dy=0}
   e.preventDefault();d.v=(y-d.last)/Math.max(1,e.timeStamp-d.t);d.last=y;d.t=e.timeStamp;
-  sh.style.top=Math.min(base,Math.max(topUp(),d.from+dy))+'px'},{passive:false});
+  move(Math.min(base,Math.max(topUp(),d.from+dy)))},{passive:false});
 const release=()=>{const g=d;d=null;if(!g||!g.on)return;const mid=(base+topUp())/2;snap(Math.abs(g.v)>.3?g.v<0:sh.getBoundingClientRect().top<mid)};
 sh.addEventListener('touchend',release);sh.addEventListener('touchcancel',release);
 $('grab').onclick=()=>snap(!isUp);
