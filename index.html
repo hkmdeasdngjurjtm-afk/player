@@ -36,6 +36,14 @@ li input{width:22px;height:22px;flex:none}
 #speed,#sleep{appearance:none;-webkit-appearance:none;font-weight:700;min-width:56px}
 #shuf.on{background:#ccc;color:#161616;border-radius:8px}
 #plall svg{width:32px;height:32px}
+html,body{overflow:hidden;overscroll-behavior:none}body{height:100dvh}#list{overscroll-behavior:contain}
+#grab{height:20px;touch-action:none;flex:none}#grab::after{content:"";display:block;width:36px;height:5px;border-radius:3px;background:#555;margin:8px auto}
+#sheet.up,#sheet.full{position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;z-index:10}
+#sheet.full{top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.full #grab,.full #plall,.full #count,#more{display:none}.full #more{display:block}.full #edit{order:-1}.full #pl{margin:0 auto}
+.full #list{order:1}.full #tools{order:2;padding:8px 16px}
+.grip{touch-action:none;font-size:1.4rem;color:#999;-webkit-user-select:none;user-select:none}
+#msg{position:fixed;left:0;right:0;bottom:70px;text-align:center;z-index:30;pointer-events:none}
 </style>
 </head>
 <body>
@@ -56,8 +64,8 @@ li input{width:22px;height:22px;flex:none}
 <select id="sleep" aria-label="スリープタイマー"><option value="0">☾ オフ</option><option value="15">☾ 15分</option><option value="30">☾ 30分</option><option value="60">☾ 60分</option></select>
 <button id="full" aria-label="全画面"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
 <p id="msg" role="status"></p>
-<div id="sheet">
-<div class="row"><button id="plall" aria-label="リストを再生・一時停止"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg></button><select id="pl" aria-label="プレイリスト" style="margin-right:auto"></select><button id="edit" class="pill">編集する</button></div>
+<div id="sheet"><div id="grab" aria-label="リストを広げる"></div>
+<div class="row"><button id="plall" aria-label="リストを再生・一時停止"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg></button><select id="pl" aria-label="プレイリスト" style="margin-right:auto"></select><button id="edit" class="pill">編集する</button><button id="more" class="pill" aria-label="リストの管理">⋯</button></div>
 <div id="count"></div>
 <div class="row" id="tools" hidden><button id="move" class="pill">移動</button><select id="dest" aria-label="移動先"></select><button id="del" class="pill">削除</button></div>
 <div class="row" id="names" hidden><input id="name" placeholder="リスト名" aria-label="リスト名"><button id="make" class="pill">作成</button><button id="ren" class="pill">改名</button><button id="drop" class="pill">リスト削除</button></div>
@@ -77,18 +85,29 @@ function render(){
   for(const s of[$('pl'),$('dest')]){s.replaceChildren(...lists.map(n=>new Option(n,n)));}
   $('pl').add(new Option('＋ 作成・管理','__new'));$('pl').value=list;
   const all=shown();$('count').textContent=all.length+'件のアイテム '+fmt(all.reduce((a,i)=>a+(i.dur||0),0));
-  $('tools').hidden=!editing;$('edit').textContent=editing?'完了':'編集する';if(!editing)$('names').hidden=true;
+  $('tools').hidden=!editing;$('sheet').classList.toggle('full',editing);$('edit').textContent=editing?'完了':'編集する';if(!editing)$('names').hidden=true;
   $('list').replaceChildren(...all.map((it,n)=>{
     const li=document.createElement('li'),b=document.createElement('button'),th=document.createElement('div'),t=document.createElement('div'),s=document.createElement('small');
     b.className='open';th.className='th';if(it.thumb||it.blob.type[0]==='i')th.style.backgroundImage=`url(${it.thumb||it.url})`;
     t.textContent=it.title||'';if(it===cur)t.className='on';s.textContent=it.dur?fmt(it.dur):'';t.append(s);b.append(th,t);li.append(b);
     if(editing){
       const c=document.createElement('input');c.type='checkbox';c.checked=sel.has(it);c.setAttribute('aria-label','選択');c.onchange=()=>c.checked?sel.add(it):sel.delete(it);li.prepend(c);
-      const u=document.createElement('button');u.textContent='↑';u.setAttribute('aria-label','上へ');u.onclick=()=>{const p=all[n-1];if(!p)return;[p.order,it.order]=[it.order,p.order];items.sort((a,b)=>a.order-b.order);save(p);save(it);render()};li.append(u);
-      b.onclick=()=>c.click();
+b.onclick=()=>c.click();
       const r=document.createElement('button');r.textContent='✎';r.setAttribute('aria-label','名前を付ける');r.onclick=()=>{const x=prompt('名前（空欄で非表示）',it.title||'');if(x===null)return;it.title=x.trim();save(it);if(it===cur)$('title').textContent=it.title;render()};li.append(r);
+      const g=document.createElement('button');g.className='grip';g.textContent='≡';g.setAttribute('aria-label','ドラッグで並べ替え');g.onpointerdown=e=>drag(e,li);li.append(g);li._it=it;
     }else b.onclick=()=>show(it);
     return li}));
+}
+function drag(e,li){
+  e.preventDefault();const box=$('list');
+  const move=m=>{const y=m.clientY,mid=n=>{const r=n.getBoundingClientRect();return r.top+r.height/2};
+    while(li.nextSibling&&y>mid(li.nextSibling))box.insertBefore(li.nextSibling,li);
+    while(li.previousSibling&&y<mid(li.previousSibling))box.insertBefore(li.previousSibling,li.nextSibling);
+    const r=box.getBoundingClientRect();if(y>r.bottom-40)box.scrollTop+=10;if(y<r.top+40)box.scrollTop-=10};
+  const end=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
+    const now=[...box.children].map(n=>n._it),orders=now.map(i=>i.order).sort((a,b)=>a-b);
+    now.forEach((it,n)=>{it.order=orders[n];save(it)});items.sort((a,b)=>a.order-b.order);render()};
+  addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
 }
 function show(it){
   cur=it;const img=it.blob.type[0]==='i';
@@ -125,7 +144,11 @@ $('pip').onclick=async()=>{try{
 }catch(e){say('小窓を開けません。動画を再生してから押すか、Safariで開いて試してください。')}};
 $('full').onclick=()=>{try{v.webkitEnterFullscreen?v.webkitEnterFullscreen():v.requestFullscreen()}catch(e){say('先に再生してください。')}};
 $('find').onclick=()=>{$('q').hidden=!$('q').hidden;$('q').value='';render()};$('q').oninput=render;
-$('edit').onclick=()=>{editing=!editing;sel.clear();$('names').hidden=!editing;render()};
+$('edit').onclick=()=>{editing=!editing;sel.clear();$('names').hidden=true;render()};
+$('more').onclick=()=>$('names').hidden=!$('names').hidden;
+let gy=0;const up=on=>{const h=$('sheet');h.style.top=on?$('stage').getBoundingClientRect().bottom+'px':'';h.classList.toggle('up',on)};
+$('grab').onpointerdown=e=>{gy=e.clientY;$('grab').setPointerCapture(e.pointerId)};
+$('grab').onpointerup=e=>{const d=e.clientY-gy;up(Math.abs(d)<10?!$('sheet').classList.contains('up'):d<0)};
 $('pl').onchange=()=>{if($('pl').value==='__new'){editing=true;$('names').hidden=false}else list=$('pl').value;sel.clear();render()};
 const newName=()=>{const n=$('name').value.trim();if(!n||n==='__new'||lists.includes(n)){say('別のリスト名を入力してください。');return}$('name').value='';return n};
 $('make').onclick=()=>{const n=newName();if(!n)return;lists.push(n);list=n;write('lists',lists);editing=false;render()};
