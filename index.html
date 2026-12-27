@@ -34,7 +34,7 @@ li input{width:22px;height:22px;flex:none}
 #stage{max-height:32%}#stage video{pointer-events:auto}
 #seek{height:24px}.ctl{padding:4px 16px}.ctl svg{width:30px;height:30px}
 #speed,#sleep{appearance:none;-webkit-appearance:none;font-weight:700;min-width:56px}
-#shuf.on{background:#ccc;color:#161616;border-radius:8px}
+#shuf.on{color:#a9a6ff}
 #plall svg{width:32px;height:32px}
 html,body{overflow:hidden;overscroll-behavior:none}body{height:100dvh}#list{overscroll-behavior:contain}
 #grab{height:20px;touch-action:none;flex:none}#grab::after{content:"";display:block;width:36px;height:5px;border-radius:3px;background:#555;margin:8px auto}
@@ -44,7 +44,7 @@ html,body{overflow:hidden;overscroll-behavior:none}body{height:100dvh}#list{over
 .full #list{order:1}.full #tools{order:2;padding:8px 16px}
 .grip{touch-action:none;font-size:1.4rem;color:#999;-webkit-user-select:none;user-select:none}
 #msg{position:fixed;left:0;right:0;bottom:70px;text-align:center;z-index:30;pointer-events:none}
-#info{margin-right:auto}#count{padding:0 8px}.full #info{margin:0 auto}
+#info{margin-right:auto;display:flex;flex-direction:column;align-items:flex-start}#count{padding:0 8px}.full #info{margin:0 auto}
 #sheet #pl{appearance:none;-webkit-appearance:none;padding:4px 22px 0 8px;background:#1f1f1f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 6px center}
 #sheet.up{will-change:transform}#sheet.anim{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 </style>
@@ -73,7 +73,7 @@ html,body{overflow:hidden;overscroll-behavior:none}body{height:100dvh}#list{over
 <ul id="list"></ul></div>
 <script>
 const $=id=>document.getElementById(id),v=$('v'),say=t=>$('msg').textContent=t;
-let items=[],lists=['曲'],list='曲',cur=null,editing=false,sel=new Set,shuf=false,rep=0,db,sleeper;
+let items=[],lists=['曲'],list='曲',cur=null,editing=false,sel=new Set,shuf=false,played=new Set,rep=0,db,sleeper;
 navigator.storage?.persist?.().catch(()=>{});
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const write=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch(e){}};
@@ -84,7 +84,7 @@ const fmt=s=>isFinite(s)?(s/60|0)+':'+String(s%60|0).padStart(2,'0'):'0:00';
 const shown=()=>items.filter(i=>i.list===list);
 function render(){
   for(const s of[$('pl'),$('dest')]){s.replaceChildren(...lists.map(n=>new Option(n,n)));}
-  $('pl').add(new Option('＋ 作成・管理','__new'));$('pl').value=list;
+  $('pl').add(new Option('＋ 作成・管理','__new'));$('pl').value=list;const g=document.createElement('canvas').getContext('2d');g.font='700 15px system-ui';$('pl').style.width=Math.ceil(g.measureText(list).width)+34+'px';
   const all=shown();const sec=Math.round(all.reduce((a,i)=>a+(i.dur||0),0));$('count').textContent=all.length+'件のアイテム　'+(sec/60|0)+'分'+sec%60+'秒';
   $('tools').hidden=!editing;$('sheet').classList.toggle('full',editing);$('edit').textContent=editing?'完了':'編集する';if(!editing)$('names').hidden=true;
   $('list').replaceChildren(...all.map((it,n)=>{
@@ -111,7 +111,7 @@ function drag(e,li){
   addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
 }
 function show(it){
-  cur=it;const img=it.blob.type[0]==='i';
+  cur=it;played.add(it);const img=it.blob.type[0]==='i';
   $('title').textContent=it.title||'';$('pic').hidden=!img;v.hidden=img;say('');
   if(img){v.pause();v.removeAttribute('src');v.load();$('seek').value=0;$('now').textContent=$('left').textContent='0:00';$('pp').setAttribute('d','M7 4l13 8-13 8z');$('pic').src=it.url}else{v.src=it.url;v.playbackRate=v.defaultPlaybackRate=+$('speed').value;v.play().catch(()=>{})}
   if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:it.title||'小窓プレイヤー'});
@@ -119,7 +119,7 @@ function show(it){
 }
 function step(d){
   const a=shown();if(!a.length)return;
-  const at=a.indexOf(cur);let i=at<0?(d>0?0:a.length-1):at+d;if(shuf&&a.length>1)do i=Math.random()*a.length|0;while(a[i]===cur);
+  const at=a.indexOf(cur);let i=at<0?(d>0?0:a.length-1):at+d;if(shuf&&a.length>1){let rest=a.filter(x=>x!==cur&&!played.has(x));if(!rest.length){a.forEach(x=>played.delete(x));rest=a.filter(x=>x!==cur)}i=a.indexOf(rest[Math.random()*rest.length|0])}
   show(a[(i+a.length)%a.length]);
 }
 v.onloadedmetadata=()=>{if(cur&&isFinite(v.duration)&&!cur.dur){cur.dur=v.duration;save(cur);render()}};
@@ -134,7 +134,7 @@ $('play').onclick=()=>{if(!cur||(cur.list!==list))return step(1);if(cur.blob.typ
 v.onclick=()=>$('play').click();
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 $('seek').oninput=()=>{if(v.duration)v.currentTime=$('seek').value/1000*v.duration};
-$('shuf').onclick=()=>{shuf=!shuf;$('shuf').classList.toggle('on',shuf)};
+$('shuf').onclick=()=>{shuf=!shuf;played.clear();if(cur)played.add(cur);$('shuf').classList.toggle('on',shuf)};
 $('rep').onclick=()=>{rep=(rep+1)%3;$('one').style.display=rep===2?'':'none';$('rep').classList.toggle('on',rep>0)};
 $('speed').onchange=()=>v.playbackRate=v.defaultPlaybackRate=+$('speed').value;
 $('sleep').onchange=()=>{clearTimeout(sleeper);const m=+$('sleep').value;if(m)sleeper=setTimeout(()=>{v.pause();$('sleep').value=0},m*6e4)};
